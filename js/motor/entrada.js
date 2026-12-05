@@ -1,10 +1,12 @@
-// Junta a câmera (ou o jogador automático de ?robo=1), o teclado e o ponteiro.
+// Junta a câmera (ou o jogador automático de ?robo=1), o teclado, o controle (gamepad) e o ponteiro.
+// O controle anda nos menus como o teclado: direções = setas, A ou Start = Enter, B ou Select = Esc.
 // Para cada pessoa: repetições do quadro, posições seguradas, medidas e o cursor da mão.
 import { LIMIARES, SENSIBILIDADES, opcoes } from '../config.js';
 import { CameraPose } from './camera-pose.js';
 import { LeitorCorpo } from './corpo.js';
 import { CursorMao } from './cursor-mao.js';
 import { Rastreador } from './rastreio.js';
+import { controles } from './controles.js';
 import { medirEspaco } from './espaco.js';
 import { ANIMACOES, paraCamera } from './poses.js';
 
@@ -106,6 +108,15 @@ export class Entrada {
   atualizar(t, converter) {
     this.teclas = this._teclas;
     this._teclas = new Set();
+    controles.atualizar(Math.min(0.1, Math.max(0, t - (this.tControle ?? t))));
+    this.tControle = t;
+    const todos = controles.todos();
+    for (const [nome, tecla] of [['cima', 'ArrowUp'], ['baixo', 'ArrowDown'], ['esq', 'ArrowLeft'], ['dir', 'ArrowRight']]) {
+      if (controles.passo(todos, nome)) this.teclas.add(tecla);
+    }
+    if (controles.apertou(todos, 'a', 'start')) this.teclas.add('Enter');
+    if (controles.apertou(todos, 'b', 'select')) this.teclas.add('Escape');
+    if (controles.usado) this.usouGesto = true;
     this.ponteiro.clicou = this._clicou;
     this._clicou = false;
     if (this.ponteiro.px !== undefined) Object.assign(this.ponteiro, converter(this.ponteiro.px, this.ponteiro.py));

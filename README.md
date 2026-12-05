@@ -103,9 +103,11 @@ Tudo fica no `localStorage` do navegador (`pumpitgym-v1`): o peso e os limites d
 (dia e hora, tempo ativo, calorias, repetições de cada bloco, índice de fadiga e esforço percebido).
 EXPORTAR baixa um arquivo `pumpitgym-AAAA-MM-DD.json`; IMPORTAR junta um arquivo desses sem duplicar sessões.
 
-## Teclado e mouse
+## Teclado, mouse e controle
 
 O mouse clica nos botões. No teclado: setas escolhem, Enter confirma, Esc volta (ou pausa a sessão).
+No controle (gamepad): direcional ou analógico escolhe, A ou Start confirma, B volta (ou pausa a sessão).
+As repetições continuam com a câmera.
 
 ## Opinião de quem joga
 
