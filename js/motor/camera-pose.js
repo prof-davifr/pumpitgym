@@ -1,7 +1,7 @@
 // Webcam + detecção de pose. Guarda os pontos do corpo mais recentes de até 2 pessoas.
+// A detecção roda em detector-pose.js, num processo separado do jogo.
 import { opcoes } from '../config.js';
-
-const CAMINHO = './vendor/mediapipe';
+import { DetectorPose } from './detector-pose.js';
 
 export class CameraPose {
   constructor() {
@@ -18,7 +18,7 @@ export class CameraPose {
     this.pausada = false;
     this.fila = []; // resultados ainda não lidos pelo jogo: { tempo, poses }
     this.ultimoCarimbo = 0;
-    this.delegate = '';
+    this.detector = null;
     this.placa = '';
     // medidas da janela de 1 s, para o painel F2 e o registro
     this.quadros = 0;
@@ -33,6 +33,12 @@ export class CameraPose {
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
       if (this.estado === 'erro' && this.erro !== 'PERMISSÃO NEGADA') this.iniciar();
     });
+  }
+
+  // onde a detecção roda: GPU ou CPU, e se é no processo do jogo
+  get delegate() {
+    const d = this.detector;
+    return d && d.delegate ? d.delegate + (d.separado ? '' : ' (local)') : '';
   }
 
   _janelaVazia() {
@@ -69,30 +75,10 @@ export class CameraPose {
 
   async carregarDetector() {
     try {
-      const { FilesetResolver, PoseLandmarker } = await import(`../../${CAMINHO}/vision_bundle.mjs`);
-      const arquivos = await FilesetResolver.forVisionTasks(`${CAMINHO}/wasm`);
-      const usado = this.numPoses;
-      const criar = (delegate) =>
-        PoseLandmarker.createFromOptions(arquivos, {
-          baseOptions: { modelAssetPath: `${CAMINHO}/pose_landmarker_${opcoes.precisao === 'alta' ? 'full' : 'lite'}.task`, delegate },
-          runningMode: 'VIDEO',
-          numPoses: usado,
-          minPoseDetectionConfidence: 0.5,
-          minPosePresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
-      let detector;
-      try {
-        detector = await criar('GPU');
-        this.delegate = 'GPU';
-      } catch {
-        detector = await criar('CPU');
-        this.delegate = 'CPU';
-      }
+      const detector = new DetectorPose({ numPoses: this.numPoses, modelo: opcoes.precisao === 'alta' ? 'full' : 'lite', aoLer: (r) => this.receber(r) });
       this.detector = detector;
+      await detector.iniciar();
       this.placa = nomeDaPlaca();
-      // o número de jogadores mudou enquanto o detector carregava
-      if (this.numPoses !== usado) await detector.setOptions({ numPoses: this.numPoses });
     } catch (e) {
       this.carga = null; // a próxima tentativa carrega de novo
       throw e;
@@ -133,30 +119,23 @@ export class CameraPose {
   // Muda o número máximo de corpos. Com 1, o MediaPipe só procura uma pessoa nova quando perde
   // a que segue; com 2 e uma pessoa só, ele procura a segunda em todo quadro (fica bem mais lento).
   async definirPoses(n) {
-    if (n === this.numPoses) return;
     this.numPoses = n;
-    if (!this.detector) return;
-    this.ajustando = true;
-    try {
-      await this.detector.setOptions({ numPoses: n });
-    } finally {
-      this.ajustando = false;
-    }
+    await this.detector?.definirPoses(n);
   }
 
-  // Roda a detecção num quadro. `captura` = momento da captura (ms, mesma base de performance.now).
+  // Pede a leitura de um quadro. `captura` = momento da captura (ms, mesma base de performance.now).
   detectar(captura) {
-    if (this.estado !== 'pronta' || this.pausada || this.ajustando || this.video.readyState < 2) return;
+    if (this.estado !== 'pronta' || this.pausada || this.video.readyState < 2) return;
     // o MediaPipe exige carimbos de tempo crescentes
     const carimbo = Math.max(captura, this.ultimoCarimbo + 0.01);
     this.ultimoCarimbo = carimbo;
-    const inicio = performance.now();
-    let poses = null;
-    this.detector.detectForVideo(this.video, carimbo, (r) => {
-      poses = (r.landmarks || []).map((pts) => pts.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility ?? 1 })));
-    });
+    this.detector.ler(this.video, carimbo);
+  }
+
+  // Chega aqui o resultado de cada leitura.
+  receber({ carimbo, poses, ms }) {
+    if (this.estado !== 'pronta' || this.pausada) return;
     const fim = performance.now();
-    if (!poses) return;
     this.poses = poses;
     this.tempo = carimbo / 1000;
     this.fila.push({ tempo: this.tempo, poses });
@@ -165,10 +144,10 @@ export class CameraPose {
 
     const j = this._janela;
     j.deteccoes++;
-    j.ms += fim - inicio;
-    j.msMax = Math.max(j.msMax, fim - inicio);
-    if (captura < inicio) {
-      j.atraso += fim - captura;
+    j.ms += ms;
+    j.msMax = Math.max(j.msMax, ms);
+    if (carimbo < fim) {
+      j.atraso += fim - carimbo;
       j.comAtraso++;
     }
     if (fim - this._tFps > 1000) {
