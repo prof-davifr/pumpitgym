@@ -26,7 +26,7 @@ const CENAS = {
 };
 
 const tela = document.getElementById('tela');
-const c = tela.getContext('2d');
+const c = tela.getContext('2d', { alpha: false }); // o quadro pinta a tela toda
 let escala = 1;
 let margemX = 0;
 let margemY = 0;

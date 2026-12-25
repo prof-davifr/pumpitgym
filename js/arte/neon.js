@@ -6,7 +6,23 @@ export const TITULO = 'Audiowide';
 export const TEXTO = 'Orbitron';
 const HORIZONTE = 430;
 
-let ceu = null; // o céu não muda: fica guardado
+// O que não muda entre os quadros fica pronto numa tela na resolução real, e o quadro só copia.
+// Uma tela por uso, refeita quando a janela muda de tamanho.
+const prontas = {};
+function pronta(c, nome, opaca, desenhar) {
+  const escala = c.getTransform().a;
+  let p = prontas[nome];
+  if (!p || p.escala !== escala) {
+    const tela = document.createElement('canvas');
+    tela.width = Math.max(1, Math.round(LARGURA * escala));
+    tela.height = Math.max(1, Math.round(ALTURA * escala));
+    const k = tela.getContext('2d', { alpha: !opaca });
+    k.scale(tela.width / LARGURA, tela.height / ALTURA);
+    desenhar(k);
+    p = prontas[nome] = { escala, tela };
+  }
+  c.drawImage(p.tela, 0, 0, LARGURA, ALTURA);
+}
 
 function desenharCeu() {
   const tela = document.createElement('canvas');
@@ -72,16 +88,18 @@ function desenharCeu() {
   return tela;
 }
 
-/** Fundo completo. `escuro` (0..1) apaga o fundo atrás dos painéis. */
-export function fundo(c, t, escuro = 0) {
-  if (!ceu) ceu = desenharCeu();
-  c.drawImage(ceu, 0, 0);
-  // chão
+function desenharCeuEChao(c) {
+  c.drawImage(desenharCeu(), 0, 0);
   const g = c.createLinearGradient(0, HORIZONTE, 0, ALTURA);
   g.addColorStop(0, '#3a0a66');
   g.addColorStop(1, '#0c0220');
   c.fillStyle = g;
   c.fillRect(0, HORIZONTE, LARGURA, ALTURA - HORIZONTE);
+}
+
+/** Fundo completo. `escuro` (0..1) apaga o fundo atrás dos painéis. */
+export function fundo(c, t, escuro = 0) {
+  pronta(c, 'ceu', true, desenharCeuEChao);
   c.save();
   c.strokeStyle = CORES.rosa;
   c.lineWidth = 1.5;
@@ -111,18 +129,18 @@ export function fundo(c, t, escuro = 0) {
 }
 
 // Linhas finas de TV antiga por cima de tudo.
-let linhas = null;
 export function linhasDeTv(c) {
-  if (!linhas) {
-    const tela = document.createElement('canvas');
-    tela.width = 4;
-    tela.height = 4;
-    const k = tela.getContext('2d');
-    k.fillStyle = 'rgba(0,0,0,0.16)';
-    k.fillRect(0, 2, 4, 1.4);
-    linhas = c.createPattern(tela, 'repeat');
-  }
-  c.fillStyle = linhas;
+  pronta(c, 'linhas', false, desenharLinhasDeTv);
+}
+
+function desenharLinhasDeTv(c) {
+  const tela = document.createElement('canvas');
+  tela.width = 4;
+  tela.height = 4;
+  const k = tela.getContext('2d');
+  k.fillStyle = 'rgba(0,0,0,0.16)';
+  k.fillRect(0, 2, 4, 1.4);
+  c.fillStyle = c.createPattern(tela, 'repeat');
   c.fillRect(0, 0, LARGURA, ALTURA);
   const v = c.createRadialGradient(LARGURA / 2, ALTURA / 2, ALTURA * 0.45, LARGURA / 2, ALTURA / 2, ALTURA * 0.95);
   v.addColorStop(0, 'rgba(0,0,0,0)');
