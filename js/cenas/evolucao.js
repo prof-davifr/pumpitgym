@@ -17,6 +17,13 @@ export class Evolucao {
 
   marcar() {
     for (const b of this.menu.botoes) b.marcado = b.id === this.id;
+    // as contas passam por todas as sessões: uma vez por pessoa, e não em cada quadro
+    const h = this.app.historico;
+    this.dias = h.porDia(this.id, 14);
+    this.totais = h.totais(this.id);
+    this.teste = h.resultados(this.id, 'teste30');
+    this.recorde = h.recorde(this.id, 'desafio');
+    this.ultimas = h.sessoesDe(this.id).slice(-5).reverse();
   }
 
   atualizar() {
@@ -29,14 +36,13 @@ export class Evolucao {
 
   desenhar(c) {
     const app = this.app;
-    const h = app.historico;
-    const perfil = h.perfil(this.id);
+    const perfil = app.historico.perfil(this.id);
     const cor = perfil.cor;
     app.fundo(0.6);
     this.menu.desenhar(c, app);
 
     // calorias dos últimos 14 dias
-    const dias = h.porDia(this.id, 14);
+    const { dias, totais: t, teste, ultimas: sessoes } = this;
     const gx = 40;
     const gy = 125;
     const gl = 700;
@@ -63,16 +69,14 @@ export class Evolucao {
     });
 
     // totais e recordes
-    const t = h.totais(this.id);
     const px = 760;
     painel(c, px, gy, 480, ga, { cor });
-    const teste = h.resultados(this.id, 'teste30');
     const linhas = [
       ['SESSÕES', String(t.sessoes)],
       ['DIAS COM TREINO', String(t.dias)],
       ['KCAL NO TOTAL', kcalTexto(t.kcal)],
       ['MINUTOS ATIVOS', String(Math.round(t.minutos))],
-      ['RECORDE DO DESAFIO (60 S)', String(h.recorde(this.id, 'desafio') || '—')],
+      ['RECORDE DO DESAFIO (60 S)', String(this.recorde || '—')],
       ['TESTE DE 30 S: PRIMEIRO → ÚLTIMO', teste.length ? `${teste[0].valor} → ${teste.at(-1).valor}` : '—'],
       ['PESO', perfil.pesoKg ? `${perfil.pesoKg} KG` : '—'],
     ];
@@ -83,7 +87,6 @@ export class Evolucao {
     });
 
     // últimas sessões
-    const sessoes = h.sessoesDe(this.id).slice(-5).reverse();
     painel(c, 40, 445, 1200, 255, { cor });
     const colunas = [[60, 'DIA E HORA', 'left'], [300, 'ATIVIDADE', 'left'], [640, 'KCAL', 'right'], [790, 'ATIVO', 'right'], [960, 'FADIGA', 'right'], [1210, 'ESFORÇO', 'right']];
     for (const [x, nome, alinhar] of colunas) texto(c, nome, x, 472, { tam: 14, cor, alinhar, brilho: 0 });

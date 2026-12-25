@@ -80,8 +80,9 @@ export class Historico {
       const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - i);
       lista.push({ data: dataLocal(d.toISOString()), kcal: 0, sessoes: 0 });
     }
+    const porData = new Map(lista.map((x) => [x.data, x]));
     for (const s of this.sessoesDe(perfil)) {
-      const item = lista.find((x) => x.data === dataLocal(s.inicio));
+      const item = porData.get(dataLocal(s.inicio));
       if (item) {
         item.kcal += s.kcal || 0;
         item.sessoes++;

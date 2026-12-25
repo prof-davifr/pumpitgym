@@ -33,6 +33,7 @@ export class MenuPrincipal {
     botoes.push({ id: 'jogadores', x: LARGURA / 2 - 400, y: 600, l: 380, a: 76, rotulo: 'TROCAR AS PESSOAS', cor: CORES.roxo, tam: 22 });
     this.sair = botaoSair(LARGURA / 2 + 20, 600, 380, 76);
     botoes.push(this.sair);
+    this.contarEm = 0;
     this.menu = new Menu(botoes, { voltar: 'jogadores' });
     app.audio.tocar('menu');
   }
@@ -51,8 +52,12 @@ export class MenuPrincipal {
     const app = this.app;
     app.fundo(0.4);
     texto(c, 'PUMP IT GYM', LARGURA / 2, 52, { tam: 44, cor: CORES.rosa, fonte: 'Audiowide', peso: 400 });
-    const hoje = app.jogadores.map((p) => `${p.nome}: ${kcalTexto(app.historico.porDia(p.id, 1)[0].kcal)} KCAL HOJE`).join('     ');
-    texto(c, hoje, LARGURA / 2, 115, { tam: 22, cor: CORES.branco, largura: LARGURA - 120 });
+    // a conta passa por todas as sessões: refaz de vez em quando (o dia pode virar com o menu aberto)
+    if (app.t >= this.contarEm) {
+      this.contarEm = app.t + 10;
+      this.hoje = app.jogadores.map((p) => `${p.nome}: ${kcalTexto(app.historico.porDia(p.id, 1)[0].kcal)} KCAL HOJE`).join('     ');
+    }
+    texto(c, this.hoje, LARGURA / 2, 115, { tam: 22, cor: CORES.branco, largura: LARGURA - 120 });
     this.menu.desenhar(c, app);
   }
 }
