@@ -29,6 +29,10 @@ export class CameraPose {
     this.msAtraso = 0; // da captura do quadro ao fim da detecção
     this._janela = this._janelaVazia();
     this._tFps = performance.now();
+    // a câmera apareceu (ou voltou) depois de um erro: tenta de novo
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+      if (this.estado === 'erro' && this.erro !== 'PERMISSÃO NEGADA') this.iniciar();
+    });
   }
 
   _janelaVazia() {
@@ -39,14 +43,32 @@ export class CameraPose {
     if (this.estado === 'carregando' || this.estado === 'pronta') return;
     this.estado = 'carregando';
     try {
+      // o detector (17 MB) carrega enquanto a pessoa libera a câmera; depois de uma queda, ele já está pronto
+      this.carga ??= this.carregarDetector();
+      this.carga.catch(() => {}); // o erro aparece no await, depois da câmera
       const fluxo = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 }, facingMode: 'user' },
         audio: false,
       });
+      const trilha = fluxo.getVideoTracks()[0];
+      trilha.addEventListener('ended', () => this.perder(trilha));
       this.video.srcObject = fluxo;
       await this.video.play();
-      this.aspecto = (this.video.videoWidth || 16) / (this.video.videoHeight || 9);
+      this.medirAspecto();
+      this.video.onresize = () => this.medirAspecto(); // o celular ou o tablet virou
+      await this.carga;
+      if (trilha.readyState === 'ended') throw new Error('a câmera caiu enquanto o detector carregava');
+      this.estado = 'pronta';
+      this.lerQuadros();
+    } catch (e) {
+      console.error(e);
+      this.estado = 'erro';
+      this.erro = e && e.name === 'NotAllowedError' ? 'PERMISSÃO NEGADA' : 'CÂMERA NÃO ENCONTRADA';
+    }
+  }
 
+  async carregarDetector() {
+    try {
       const { FilesetResolver, PoseLandmarker } = await import(`../../${CAMINHO}/vision_bundle.mjs`);
       const arquivos = await FilesetResolver.forVisionTasks(`${CAMINHO}/wasm`);
       const usado = this.numPoses;
@@ -59,34 +81,53 @@ export class CameraPose {
           minPosePresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
         });
+      let detector;
       try {
-        this.detector = await criar('GPU');
+        detector = await criar('GPU');
         this.delegate = 'GPU';
       } catch {
-        this.detector = await criar('CPU');
+        detector = await criar('CPU');
         this.delegate = 'CPU';
       }
+      this.detector = detector;
       this.placa = nomeDaPlaca();
       // o número de jogadores mudou enquanto o detector carregava
-      if (this.numPoses !== usado) await this.detector.setOptions({ numPoses: this.numPoses });
-      this.estado = 'pronta';
-      // Detecta uma vez por quadro novo da câmera, fora do laço do jogo.
-      if (this.video.requestVideoFrameCallback) {
-        let apresentados = null;
-        const aoQuadro = (agora, meta) => {
-          // presentedFrames também conta os quadros pulados enquanto a detecção rodava
-          this._janela.quadros += apresentados === null ? 1 : Math.max(1, meta.presentedFrames - apresentados);
-          apresentados = meta.presentedFrames;
-          this.detectar(meta.captureTime || agora);
-          this.video.requestVideoFrameCallback(aoQuadro);
-        };
-        this.video.requestVideoFrameCallback(aoQuadro);
-      }
+      if (this.numPoses !== usado) await detector.setOptions({ numPoses: this.numPoses });
     } catch (e) {
-      console.error(e);
-      this.estado = 'erro';
-      this.erro = e && e.name === 'NotAllowedError' ? 'PERMISSÃO NEGADA' : 'CÂMERA NÃO ENCONTRADA';
+      this.carga = null; // a próxima tentativa carrega de novo
+      throw e;
     }
+  }
+
+  // Detecta uma vez por quadro novo da câmera, fora do laço do jogo.
+  lerQuadros() {
+    if (!this.video.requestVideoFrameCallback || this.lendo) return;
+    this.lendo = true;
+    let apresentados = null;
+    const aoQuadro = (agora, meta) => {
+      // pede o próximo quadro antes: um erro na detecção não para a leitura
+      this.video.requestVideoFrameCallback(aoQuadro);
+      // presentedFrames também conta os quadros pulados enquanto a detecção rodava
+      this._janela.quadros += apresentados === null ? 1 : Math.max(1, meta.presentedFrames - apresentados);
+      apresentados = meta.presentedFrames;
+      this.detectar(meta.captureTime || agora);
+    };
+    this.video.requestVideoFrameCallback(aoQuadro);
+  }
+
+  medirAspecto() {
+    this.aspecto = (this.video.videoWidth || 16) / (this.video.videoHeight || 9);
+  }
+
+  // A câmera parou (cabo solto, outro programa, permissão retirada). Volta sozinha quando reaparece.
+  perder(trilha) {
+    const atual = this.video.srcObject;
+    if (!atual || !atual.getVideoTracks().includes(trilha)) return;
+    if (this.estado !== 'pronta') return; // iniciar() ainda roda e mostra o erro
+    this.estado = 'erro';
+    this.erro = 'CÂMERA NÃO ENCONTRADA';
+    this.poses = [];
+    this.fila = [];
   }
 
   // Muda o número máximo de corpos. Com 1, o MediaPipe só procura uma pessoa nova quando perde

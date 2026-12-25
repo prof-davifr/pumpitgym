@@ -71,6 +71,7 @@ export class CenaSessao {
       const b = this.menuPausa.atualizar(app);
       if (b && b.id === 'continuar') {
         this.pausada = false;
+        this.parada = null; // confere de novo a ausência e o espaço (e cala a música se for o caso)
         audio.pausar(false);
       } else if (b && b.id === 'terminar') {
         audio.pausar(false);
@@ -187,7 +188,8 @@ export class CenaSessao {
 
     this.menuJogo.desenhar(c, app);
     if (this.parada) {
-      this.aviso(c, this.parada === 'perto' ? 'AFASTEM-SE UM DO OUTRO' : 'VOLTE PARA A FRENTE DA CÂMERA', 'O TEMPO ESTÁ PARADO');
+      const semCamera = app.entrada.estado === 'erro' && app.entrada.camera.erro;
+      this.aviso(c, this.parada === 'perto' ? 'AFASTEM-SE UM DO OUTRO' : semCamera || 'VOLTE PARA A FRENTE DA CÂMERA', 'O TEMPO ESTÁ PARADO');
     } else if (this.pausada) {
       c.fillStyle = 'rgba(10,2,28,0.75)';
       c.fillRect(0, 0, LARGURA, ALTURA);

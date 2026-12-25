@@ -31,6 +31,7 @@ históricos separados. Use EXPORTAR e IMPORTAR (em OPÇÕES) para levar os dados
 - Duas pessoas: lado a lado, com espaço para os dois abrirem os braços. Quem escolheu primeiro fica à esquerda.
   Se as duas chegam perto demais, o tempo para e o app pede para afastar.
 - Se ninguém está na frente da câmera, o tempo para sozinho.
+- Se a câmera cai no meio do treino (cabo solto), o tempo para também, e o treino segue quando ela volta.
 
 ## Atividades
 

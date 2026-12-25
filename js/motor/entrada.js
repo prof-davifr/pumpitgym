@@ -12,6 +12,8 @@ import { ANIMACOES, paraCamera } from './poses.js';
 
 const parametros = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 
+const SEM_QUADRO = 1; // segundos sem quadro novo da câmera até valer como ausência
+
 function novoJogador() {
   return {
     leitor: new LeitorCorpo(LIMIARES, SENSIBILIDADES[opcoes.sensibilidade] || 1),
@@ -36,6 +38,7 @@ export class Entrada {
     // jogador automático: uma função (t) => corpo por pessoa; null = parado
     this.roboCorpo = [null, null];
     this.ultimoRobo = 0;
+    this.tQuadro = 0; // tempo do app no último quadro lido da câmera
 
     this.teclas = new Set(); // teclas apertadas neste quadro
     this._teclas = new Set();
@@ -123,6 +126,9 @@ export class Entrada {
 
     for (const jog of this.j) jog.eventos = [];
     const novos = this.robo ? this.quadrosRobo(t) : this.camera.processar();
+    // câmera parada: sem isto a última leitura valeria para sempre e o treino seguiria sozinho
+    if (novos.length) this.tQuadro = t;
+    else if (t - this.tQuadro > SEM_QUADRO) this.soltar();
     for (const { tempo, poses } of novos) {
       const atribuicao = this.rastreador.atribuir(poses);
       for (let i = 0; i < this.n; i++) {
@@ -144,6 +150,19 @@ export class Entrada {
       this.espaco = this.n === 2 ? medirEspaco(this.corpo(0), this.corpo(1)) : null;
     }
     return this;
+  }
+
+  // Ninguém é visto: esquece a última leitura de cada pessoa (a calibração fica).
+  soltar() {
+    this.espaco = null;
+    for (const jog of this.j) {
+      jog.presente = false;
+      jog.segurando = {};
+      jog.medidas = null;
+      jog.niveis = {};
+      jog.leitor.q = null;
+      jog.cursor.ativo = false;
+    }
   }
 
   corpo(i) {
