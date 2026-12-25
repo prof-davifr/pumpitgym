@@ -17,6 +17,8 @@ export class Esforco {
     this.app = app;
     this.sessao = dados.sessao;
     this.esforcos = this.sessao.jogadores.map(() => null);
+    // grava já, com o esforço em branco: fechar o app nesta tela não perde o treino
+    this.gravar();
     // só pergunta para quem treinou o bastante para entrar no histórico
     const ativos = new Set(this.sessao.registros().map((r) => r.perfil));
     this.fila = this.sessao.jogadores.map((jog, j) => (ativos.has(jog.perfil.id) ? j : -1)).filter((j) => j >= 0);
@@ -26,18 +28,23 @@ export class Esforco {
     else app.audio.falar(`${this.sessao.jogadores[this.fila[0]].perfil.nome}, como foi o esforço?`);
   }
 
-  terminar() {
-    const app = this.app;
-    const h = app.historico;
+  // A sessão tem sempre o mesmo id: gravar de novo troca a anterior.
+  gravar() {
+    const h = this.app.historico;
     const registros = this.sessao.registros(this.esforcos);
     // comparações com o que já estava gravado, antes de gravar a sessão nova
-    const anteriores = registros.map((r) => ({
+    this.anteriores ??= registros.map((r) => ({
       recorde: h.recorde(r.perfil, r.plano),
       ritmos: Object.fromEntries(r.blocos.map((b) => [b.exercicio, h.ritmoAnterior(r.perfil, b.exercicio)])),
     }));
     for (const r of registros) h.adicionar(r);
+    return registros;
+  }
+
+  terminar() {
+    const registros = this.gravar();
     this.saiu = true;
-    app.trocar('resultado', { sessao: this.sessao, registros, anteriores });
+    this.app.trocar('resultado', { sessao: this.sessao, registros, anteriores: this.anteriores });
   }
 
   atualizar() {

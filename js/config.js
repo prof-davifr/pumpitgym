@@ -94,7 +94,11 @@ function carregarOpcoes() {
 export const opcoes = typeof localStorage !== 'undefined' ? carregarOpcoes() : { ...opcoesPadrao };
 
 export function salvarOpcoes() {
-  if (typeof localStorage !== 'undefined') localStorage.setItem(CHAVE_OPCOES, JSON.stringify(opcoes));
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(CHAVE_OPCOES, JSON.stringify(opcoes));
+  } catch {
+    // sem espaço no navegador: as opções valem até fechar
+  }
 }
 
 // Opinião de quem joga (js/motor/opiniao.js): o Google Forms do jogo e os nomes dos campos (entry.N).

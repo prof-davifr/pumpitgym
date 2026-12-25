@@ -12,26 +12,42 @@ const dataLocal = (iso) => {
 export class Historico {
   constructor(armazenamento = typeof localStorage !== 'undefined' ? localStorage : null) {
     this.armazenamento = armazenamento;
+    this.falhou = false; // a última gravação não coube no navegador
     this.dados = { versao: 1, perfis: PERFIS_PADRAO.map((p) => ({ ...p, restricoes: { ...p.restricoes } })), sessoes: [] };
     this.carregar();
   }
 
   carregar() {
     if (!this.armazenamento) return;
+    let bruto = null;
     try {
-      const salvo = JSON.parse(this.armazenamento.getItem(CHAVE) || 'null');
+      bruto = this.armazenamento.getItem(CHAVE);
+      const salvo = JSON.parse(bruto || 'null');
       if (salvo && Array.isArray(salvo.sessoes)) {
         this.juntar(salvo);
         // grava logo com os ids novos dos perfis
         if (this.migrar(salvo) !== salvo) this.salvar();
       }
     } catch {
-      // dados estragados: começa do zero, sem apagar o que está salvo até a próxima gravação
+      // dados estragados: começa do zero e guarda uma cópia do que estava salvo
+      if (bruto) this.gravar(`${CHAVE}-estragado`, bruto);
     }
   }
 
+  /** @returns {boolean} false quando o navegador recusa (sem espaço ou bloqueado): os dados ficam só na memória */
   salvar() {
-    if (this.armazenamento) this.armazenamento.setItem(CHAVE, JSON.stringify(this.dados));
+    this.falhou = !!this.armazenamento && !this.gravar(CHAVE, JSON.stringify(this.dados));
+    return !this.falhou;
+  }
+
+  gravar(chave, valor) {
+    try {
+      this.armazenamento.setItem(chave, valor);
+      return true;
+    } catch (e) {
+      console.warn('não gravou', chave, e);
+      return false;
+    }
   }
 
   get perfis() {

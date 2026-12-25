@@ -343,3 +343,26 @@ test('histórico: dados salvos com os ids antigos dos perfis passam para os ids 
   assert.match(arm.getItem('pumpitgym-v1'), /"perfil": ?"foco"/);
   assert.equal(h.importar(JSON.stringify(antigo)), 0);
 });
+
+test('histórico: navegador sem espaço não derruba o treino, e a sessão fica na memória para exportar', () => {
+  const cheio = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+  const aviso = console.warn;
+  console.warn = () => {};
+  try {
+    const h = new Historico(cheio);
+    h.adicionar({ perfil: 'foco', plano: 'desafio', inicio: '2026-11-15T22:10:00.000Z', kcal: 9, blocos: [] });
+    assert.equal(h.falhou, true);
+    assert.equal(JSON.parse(h.exportar()).sessoes.length, 1);
+  } finally {
+    console.warn = aviso;
+  }
+});
+
+test('histórico: dados estragados ficam guardados numa cópia antes de começar do zero', () => {
+  const arm = memoria();
+  arm.setItem('pumpitgym-v1', '{"sessoes":[{"id":');
+  const h = new Historico(arm);
+  h.salvar();
+  assert.equal(h.falhou, false);
+  assert.equal(arm.getItem('pumpitgym-v1-estragado'), '{"sessoes":[{"id":');
+});

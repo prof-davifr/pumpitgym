@@ -92,7 +92,8 @@ export class Resultado {
       texto(c, msg, cx, 520, { tam: 17, cor: corF, largura: l - 40 });
       const linha2 = k.queda >= 0.15 ? `RITMO ${Math.round(k.queda * 100)} % ABAIXO DA SUA MÉDIA: ${k.exercicioQueda}` : k.r.esforco ? `ESFORÇO PERCEBIDO: ${k.r.esforco} DE 10` : '';
       texto(c, linha2, cx, 552, { tam: 15, cor: k.queda >= 0.15 ? CORES.laranja : CORES.branco, brilho: 0, peso: 500, largura: l - 40 });
-      texto(c, 'CALORIAS: ESTIMATIVA PELO PESO E PELO TIPO DE EXERCÍCIO', cx, 584, { tam: 11, cor: '#b9a8dd', brilho: 0, peso: 500 });
+      if (app.historico.falhou) texto(c, 'O NAVEGADOR NÃO GRAVOU. USE EXPORTAR DADOS, EM OPÇÕES.', cx, 584, { tam: 14, cor: CORES.vermelho, brilho: 0, largura: l - 40 });
+      else texto(c, 'CALORIAS: ESTIMATIVA PELO PESO E PELO TIPO DE EXERCÍCIO', cx, 584, { tam: 11, cor: '#b9a8dd', brilho: 0, peso: 500 });
     });
     this.menu.desenhar(c, app);
   }
