@@ -133,6 +133,25 @@ window.pumpitgym = app;
 // ?passos=N roda N passos de 1/60 s em cada quadro, para os testes com ?robo=1 andarem depressa
 const PASSOS = Math.max(1, Math.min(60, Number(new URLSearchParams(location.search).get('passos')) || 1));
 
+// O treino dura até meia hora sem ninguém tocar no aparelho: pede para a tela não apagar.
+// O navegador solta o pedido quando a aba some, e por isso ele é refeito na volta.
+let trava = null;
+async function manterAcesa() {
+  if (document.visibilityState !== 'visible' || (trava && !trava.released)) return;
+  try {
+    trava = await navigator.wakeLock?.request('screen');
+  } catch {
+    trava = null; // sem suporte ou bateria fraca: a tela segue a regra do aparelho
+  }
+}
+
+// Com a aba escondida o treino para (não há quadros), e a música para junto: na volta, a dança segue no tempo.
+document.addEventListener('visibilitychange', () => {
+  manterAcesa();
+  const cena = app.cena;
+  if (app.nomeCena === 'sessao' && !cena.pausada && !cena.parada) app.audio.pausar(document.hidden);
+});
+
 let anterior = performance.now();
 function quadro(agora) {
   const dt = PASSOS > 1 ? 1 / 60 : Math.min(0.1, (agora - anterior) / 1000);
@@ -170,5 +189,6 @@ Promise.all([document.fonts.load(`40px ${TITULO}`), document.fonts.load(`700 20p
   .catch(() => {})
   .then(() => {
     app.trocar('titulo');
+    manterAcesa();
     requestAnimationFrame(quadro);
   });
